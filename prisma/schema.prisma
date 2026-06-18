@@ -1,0 +1,140 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/* Пользователь */
+model User {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  name        String    @unique
+  bio         String?
+  password    String
+  username        String?
+  location    String?
+  website     String?
+  image       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  /* Отношения */
+  posts       Post[] /* один ко многим */
+  comments    Comment[] /* один ко многим */
+  likes       Like[] /* один ко многим */
+
+  followers   Follows[] @relation("following") /* Пользователи, которые следят за этим пользователем */
+  following   Follows[] @relation("follower") /* Пользователи, за которым следит этот пользователь */
+
+  notifications Notification[] @relation("userNotifications") /* Уведомления, полученные пользователем */
+  notificationCreated Notification[] @relation("notificationCreator") /* Уведомления, созданные пользователем */
+
+  @@map("users")
+}
+
+/* Публикация пользователя */
+model Post {
+  id        String      @id @default(cuid())
+  authorId  String
+  content   String?
+  image     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  /* Отношения */
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade) /* Если автор удалит свой профиль, то все его посты также удалятся */
+
+  comments  Comment[] /* один ко многим */
+  likes     Like[] /* один ко многим */
+  notifications Notification[] /* один ко многим */
+
+  @@map("posts")
+}
+
+/* Комментарий публикации */
+model Comment {
+  id        String  @id @default(cuid())
+  content   String
+  authorId  String
+  postId    String
+  createdAt DateTime @default(now())
+
+  /* Отношения */
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  notifications Notification[] /* один ко многим */
+
+  @@index([authorId, postId])
+
+  @@map("comments")
+}
+
+/* Лайки */
+model Like {
+  id    String  @id @default(cuid())
+  postId String
+  userId String
+  createdAt DateTime @default(now())
+
+  /* Отношения */
+  post Post @relation(fields:[postId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, postId]) 
+  @@unique([userId, postId]) /* Чтобы один и тот же пользователь не мог ставить лайк дважды на одну и ту же публикацию */
+
+  @@map("likes")
+}
+
+/* Подписчик */
+model Follows {
+  followerId String
+  followingId String
+  createdAt DateTime @default(now())
+
+  /* Отношения */
+  follower User @relation("follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@index([followerId, followingId])
+  @@id([followerId, followingId]) /* Предотвращает дублирование подписок */
+
+  @@map("follows")
+}
+
+/* Уведомление */
+model Notification {
+  id  String @id @default(cuid())
+  userId String
+  creatorId String
+  type NotificationType
+  read Boolean @default(false)
+  postId String?
+  commentId String?
+  createdAt DateTime @default(now())
+
+  /* Отношения */
+  user User @relation("userNotifications", fields:[userId], references: [id], onDelete: Cascade)
+  creator User @relation("notificationCreator", fields:[creatorId], references: [id], onDelete: Cascade)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+
+  @@map("notifications")
+}
+
+/* Типы уведомлений */
+enum NotificationType {
+  LIKE
+  COMMENT
+  FOLLOW
+}
